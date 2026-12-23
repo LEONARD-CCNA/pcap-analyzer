@@ -29,10 +29,22 @@ FIELDS = [
 ]
 
 path = sys.argv[1]
-command = ["tshark", "-n", "-r", path, "-T", "fields", "-E", "separator=|", "-E", "occurrence=f"]
-theirs = subprocess.run(
-    [*command, *(x for f in FIELDS for x in ("-e", f))], stdout=subprocess.PIPE, text=True, check=True
-).stdout.splitlines()
+
+
+def tshark(*arguments: str) -> list[str]:
+    """What tshark prints. It gets the capture on its input, since on some systems it may not open files by itself."""
+    with open(path, "rb") as capture:
+        return subprocess.run(
+            ["tshark", "-n", "-r", "-", *arguments], stdin=capture, stdout=subprocess.PIPE, text=True, check=True
+        ).stdout.splitlines()
+
+
+def fields(names: list[str], *arguments: str) -> list[str]:
+    asked = [x for name in names for x in ("-e", name)]
+    return tshark(*arguments, "-T", "fields", "-E", "separator=|", "-E", "occurrence=f", *asked)
+
+
+theirs = fields(FIELDS)
 with open(path, "rb") as file:
     ours = list(frames(file))
 if len(ours) != len(theirs):
@@ -71,41 +83,21 @@ with open(path, "rb") as file:
     a = analyse(frames(file))
 
 
-def tshark(*arguments: str) -> list[str]:
-    return subprocess.run([*command[:4], *arguments], capture_output=True, text=True, check=True).stdout.split()
-
-
 names = {(f.client[0], f.client[1], f.name) for f in a.flows if f.protocol == "TLS" and f.name}
 want = set()
-for line in subprocess.run(
-    [
-        *command,
-        "-Y",
-        "tls.handshake.extensions_server_name && tcp",
-        "-e",
-        "ip.src",
-        "-e",
-        "ipv6.src",
-        "-e",
-        "tcp.srcport",
-        "-e",
-        "tls.handshake.extensions_server_name",
-    ],
-    capture_output=True,
-    text=True,
-    check=True,
-).stdout.splitlines():
+for line in fields(
+    ["ip.src", "ipv6.src", "tcp.srcport", "tls.handshake.extensions_server_name"],
+    "-Y",
+    "tls.handshake.extensions_server_name && tcp",
+):
     v4, v6, port, name = line.split("|")
     want.add((v4 or v6, int(port), name.lower()))
 asked = sum(x.asked for x in a.lookups.values())
 questions = len(
-    tshark(
+    fields(
+        ["frame.number"],
         "-Y",
         "dns.flags.response == 0 && (udp.port == 53 || tcp.port == 53) && !icmp",
-        "-T",
-        "fields",
-        "-e",
-        "frame.number",
     )
 )
 for what, one, other in (("names in TLS", names, want), ("DNS questions", asked, questions)):
@@ -116,13 +108,10 @@ for what, one, other in (("names in TLS", names, want), ("DNS questions", asked,
 # What counts as sent again is partly a matter of opinion, so this one is only shown.
 again = sum(f.up.again + f.down.again + f.up.late + f.down.late for f in a.flows)
 odd = len(
-    tshark(
+    fields(
+        ["frame.number"],
         "-Y",
         "tcp.analysis.retransmission || tcp.analysis.fast_retransmission || tcp.analysis.spurious_retransmission || tcp.analysis.out_of_order",
-        "-T",
-        "fields",
-        "-e",
-        "frame.number",
     )
 )
 print(
