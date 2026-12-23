@@ -31,7 +31,7 @@ FIELDS = [
 path = sys.argv[1]
 command = ["tshark", "-n", "-r", path, "-T", "fields", "-E", "separator=|", "-E", "occurrence=f"]
 theirs = subprocess.run(
-    [*command, *(x for f in FIELDS for x in ("-e", f))], capture_output=True, text=True, check=True
+    [*command, *(x for f in FIELDS for x in ("-e", f))], stdout=subprocess.PIPE, text=True, check=True
 ).stdout.splitlines()
 with open(path, "rb") as file:
     ours = list(frames(file))
