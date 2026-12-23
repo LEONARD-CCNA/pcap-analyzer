@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pcapan"
+version = "1.0.0"
+description = "Reads packet captures and says who talked, about what, and what went wrong"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+pcapan = "pcapan.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.14", "mypy>=1.19"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+strict = true
+packages = ["pcapan"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
